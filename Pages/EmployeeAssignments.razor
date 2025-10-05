@@ -1,0 +1,372 @@
+@page "/employees/{employeeId:int}/assignments"
+@using AssetManagement.Services
+@using AssetManagement.Models
+@inject IEmployeeService EmployeeService
+@inject IAssetService AssetService
+@inject NavigationManager Navigation
+
+<PageTitle>Employee Assignments - Asset Management</PageTitle>
+
+@if (loading)
+{
+    <div class="text-center py-5">
+        <div class="spinner-border" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+        <p class="mt-2">Loading employee assignments...</p>
+    </div>
+}
+else if (employee == null)
+{
+    <div class="alert alert-warning">
+        <h4>Employee Not Found</h4>
+        <p>The employee you're looking for doesn't exist or may have been deleted.</p>
+        <button class="btn btn-primary" @onclick="@(() => Navigation.NavigateTo("/employees"))">
+            Back to Employees
+        </button>
+    </div>
+}
+else
+{
+    <div class="container-fluid">
+        <div class="row">
+            <div class="col-12">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <div>
+                        <h1 class="h3 mb-1">Asset Assignments</h1>
+                        <nav aria-label="breadcrumb">
+                            <ol class="breadcrumb">
+                                <li class="breadcrumb-item">
+                                    <a href="/employees" class="text-decoration-none">Employees</a>
+                                </li>
+                                <li class="breadcrumb-item">
+                                    <a href="/employees/@employee.Id" class="text-decoration-none">@employee.FullName</a>
+                                </li>
+                                <li class="breadcrumb-item active">Assignments</li>
+                            </ol>
+                        </nav>
+                    </div>
+                    <div class="btn-group">
+                        <button class="btn btn-success" @onclick="@(() => Navigation.NavigateTo("/assets?available=true"))">
+                            <span class="oi oi-plus me-2"></span>Assign New Asset
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Employee Summary Card -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-body">
+                        <div class="row align-items-center">
+                            <div class="col-md-8">
+                                <h5 class="mb-1">@employee.FullName</h5>
+                                <p class="text-muted mb-0">
+                                    @employee.Designation, @employee.Department • 
+                                    <span class="badge @GetStatusBadgeClass(employee.Status)">@employee.Status</span>
+                                </p>
+                            </div>
+                            <div class="col-md-4 text-md-end">
+                                @{
+                                    var activeCount = employee.AssetAssignments?.Count(aa => aa.IsActive) ?? 0;
+                                    var totalCount = employee.AssetAssignments?.Count() ?? 0;
+                                }
+                                <div class="d-flex justify-content-md-end gap-3">
+                                    <div class="text-center">
+                                        <h4 class="text-primary mb-0">@activeCount</h4>
+                                        <small class="text-muted">Active</small>
+                                    </div>
+                                    <div class="text-center">
+                                        <h4 class="text-success mb-0">@(totalCount - activeCount)</h4>
+                                        <small class="text-muted">Returned</small>
+                                    </div>
+                                    <div class="text-center">
+                                        <h4 class="text-info mb-0">@totalCount</h4>
+                                        <small class="text-muted">Total</small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Filter and Search -->
+        <div class="row mb-4">
+            <div class="col-md-6">
+                <div class="input-group">
+                    <input type="text" class="form-control" @bind="searchTerm" 
+                           @onkeypress="@(async (e) => { if (e.Key == "Enter") await FilterAssignments(); })"
+                           placeholder="Search by asset name, type, or serial number..." />
+                    <button class="btn btn-outline-primary" @onclick="FilterAssignments">
+                        <span class="oi oi-magnifying-glass"></span>
+                    </button>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <select class="form-select" @bind="statusFilter" @bind:after="FilterAssignments">
+                    <option value="">All Assignments</option>
+                    <option value="Active">Active Only</option>
+                    <option value="Returned">Returned Only</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <select class="form-select" @bind="sortBy" @bind:after="FilterAssignments">
+                    <option value="AssignedDate">Sort by Assigned Date</option>
+                    <option value="AssetName">Sort by Asset Name</option>
+                    <option value="AssetType">Sort by Asset Type</option>
+                    <option value="ReturnedDate">Sort by Return Date</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Assignments Table -->
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">Assignment History (@filteredAssignments.Count assignments)</h5>
+            </div>
+            <div class="card-body p-0">
+                @if (filteredAssignments.Any())
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Asset Details</th>
+                                    <th>Assigned Date</th>
+                                    <th>Returned Date</th>
+                                    <th>Duration</th>
+                                    <th>Status</th>
+                                    <th>Notes</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var assignment in filteredAssignments)
+                                {
+                                    <tr class="@(assignment.IsActive ? "table-success" : "")">
+                                        <td>
+                                            <div>
+                                                <strong>@assignment.Asset.AssetName</strong>
+                                                @if (assignment.Asset.IsSpare)
+                                                {
+                                                    <span class="badge bg-info ms-1">Spare</span>
+                                                }
+                                                <br>
+                                                <small class="text-muted">
+                                                    @assignment.Asset.AssetType • <code>@assignment.Asset.SerialNumber</code>
+                                                </small>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <span>@assignment.AssignedDate.ToString("MMM dd, yyyy")</span>
+                                            <br>
+                                            <small class="text-muted">@assignment.AssignedDate.ToString("h:mm tt")</small>
+                                        </td>
+                                        <td>
+                                            @if (assignment.ReturnedDate.HasValue)
+                                            {
+                                                <span>@assignment.ReturnedDate.Value.ToString("MMM dd, yyyy")</span>
+                                                <br>
+                                                <small class="text-muted">@assignment.ReturnedDate.Value.ToString("h:mm tt")</small>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted">Not returned</span>
+                                            }
+                                        </td>
+                                        <td>
+                                            @{
+                                                var endDate = assignment.ReturnedDate ?? DateTime.Now;
+                                                var duration = (endDate - assignment.AssignedDate).Days;
+                                            }
+                                            <span>@duration days</span>
+                                            @if (assignment.IsActive && duration > 365)
+                                            {
+                                                <br><small class="text-warning">Long term</small>
+                                            }
+                                        </td>
+                                        <td>
+                                            <span class="badge @(assignment.IsActive ? "bg-success" : "bg-secondary")">
+                                                @(assignment.IsActive ? "Active" : "Returned")
+                                            </span>
+                                        </td>
+                                        <td>
+                                            @if (!string.IsNullOrWhiteSpace(assignment.Notes))
+                                            {
+                                                <span class="text-truncate d-inline-block" style="max-width: 200px;" title="@assignment.Notes">
+                                                    @assignment.Notes
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted">No notes</span>
+                                            }
+                                        </td>
+                                        <td>
+                                            <div class="btn-group btn-group-sm">
+                                                <button class="btn btn-outline-info" 
+                                                        @onclick="@(() => Navigation.NavigateTo($"/assets/{assignment.Asset.Id}"))"
+                                                        title="View Asset Details">
+                                                    <span class="oi oi-eye"></span>
+                                                </button>
+                                                @if (assignment.IsActive)
+                                                {
+                                                    <button class="btn btn-outline-warning" 
+                                                            @onclick="@(() => Navigation.NavigateTo($"/assets/return/{assignment.Asset.Id}"))"
+                                                            title="Return Asset">
+                                                        <span class="oi oi-action-undo"></span>
+                                                    </button>
+                                                }
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else
+                {
+                    <div class="text-center py-4">
+                        <span class="oi oi-inbox" style="font-size: 3rem; color: #dee2e6;"></span>
+                        <h4 class="text-muted mt-3">No assignments found</h4>
+                        @if (!string.IsNullOrEmpty(searchTerm) || !string.IsNullOrEmpty(statusFilter))
+                        {
+                            <p class="text-muted">Try adjusting your search criteria or filters.</p>
+                            <button class="btn btn-outline-primary" @onclick="ClearFilters">
+                                Clear Filters
+                            </button>
+                        }
+                        else
+                        {
+                            <p class="text-muted">This employee has no asset assignment history.</p>
+                            <button class="btn btn-primary" @onclick="@(() => Navigation.NavigateTo("/assets?available=true"))">
+                                <span class="oi oi-plus me-2"></span>Assign First Asset
+                            </button>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- Back Button -->
+        <div class="row mt-4">
+            <div class="col-12">
+                <button class="btn btn-outline-secondary" @onclick="@(() => Navigation.NavigateTo($"/employees/{employee.Id}"))">
+                    <span class="oi oi-arrow-left me-2"></span>Back to Employee Details
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int EmployeeId { get; set; }
+    
+    private Employee? employee;
+    private List<AssetAssignment> filteredAssignments = new();
+    private bool loading = true;
+    
+    // Filter and search parameters
+    private string searchTerm = "";
+    private string statusFilter = "";
+    private string sortBy = "AssignedDate";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadEmployeeAndAssignments();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadEmployeeAndAssignments();
+    }
+
+    private async Task LoadEmployeeAndAssignments()
+    {
+        loading = true;
+        
+        try
+        {
+            employee = await EmployeeService.GetEmployeeByIdAsync(EmployeeId);
+            await FilterAssignments();
+        }
+        catch (Exception ex)
+        {
+            // Handle error - could log or show error message
+            employee = null;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task FilterAssignments()
+    {
+        if (employee?.AssetAssignments == null)
+        {
+            filteredAssignments = new List<AssetAssignment>();
+            return;
+        }
+
+        var assignments = employee.AssetAssignments.AsEnumerable();
+
+        // Apply search filter
+        if (!string.IsNullOrEmpty(searchTerm))
+        {
+            assignments = assignments.Where(aa =>
+                aa.Asset.AssetName.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ||
+                aa.Asset.AssetType.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ||
+                aa.Asset.SerialNumber.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ||
+                (aa.Notes != null && aa.Notes.Contains(searchTerm, StringComparison.OrdinalIgnoreCase))
+            );
+        }
+
+        // Apply status filter
+        if (!string.IsNullOrEmpty(statusFilter))
+        {
+            assignments = statusFilter switch
+            {
+                "Active" => assignments.Where(aa => aa.IsActive),
+                "Returned" => assignments.Where(aa => !aa.IsActive),
+                _ => assignments
+            };
+        }
+
+        // Apply sorting
+        assignments = sortBy switch
+        {
+            "AssetName" => assignments.OrderBy(aa => aa.Asset.AssetName),
+            "AssetType" => assignments.OrderBy(aa => aa.Asset.AssetType),
+            "ReturnedDate" => assignments.OrderByDescending(aa => aa.ReturnedDate ?? DateTime.MaxValue),
+            _ => assignments.OrderByDescending(aa => aa.AssignedDate)
+        };
+
+        filteredAssignments = assignments.ToList();
+        StateHasChanged();
+        await Task.CompletedTask;
+    }
+
+    private async Task ClearFilters()
+    {
+        searchTerm = "";
+        statusFilter = "";
+        sortBy = "AssignedDate";
+        await FilterAssignments();
+    }
+
+    private string GetStatusBadgeClass(EmployeeStatus status)
+    {
+        return status switch
+        {
+            EmployeeStatus.Active => "bg-success text-white",
+            EmployeeStatus.Inactive => "bg-secondary text-white",
+            _ => "bg-light text-dark"
+        };
+    }
+}

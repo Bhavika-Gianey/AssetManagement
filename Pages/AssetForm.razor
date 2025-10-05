@@ -1,0 +1,242 @@
+@page "/assets/create"
+@page "/assets/edit/{Id:int}"
+@inject IAssetService AssetService
+@inject NavigationManager Navigation
+@inject IJSRuntime JSRuntime
+
+<PageTitle>@(Id.HasValue ? "Edit Asset" : "Create Asset") - Asset Management</PageTitle>
+
+<div class="container-fluid">
+    <div class="row mb-4">
+        <div class="col">
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb">
+                    <li class="breadcrumb-item"><a href="/assets">Assets</a></li>
+                    <li class="breadcrumb-item active">@(Id.HasValue ? "Edit Asset" : "Create Asset")</li>
+                </ol>
+            </nav>
+            <h1>@(Id.HasValue ? "Edit Asset" : "Create New Asset")</h1>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center">
+            <div class="spinner-border" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="row">
+            <div class="col-lg-8">
+                <div class="card">
+                    <div class="card-body">
+                        <EditForm Model="@asset" OnValidSubmit="@SaveAsset">
+                            <DataAnnotationsValidator />
+                            <ValidationSummary class="text-danger mb-3" />
+
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label for="assetName" class="form-label">Asset Name *</label>
+                                    <InputText id="assetName" class="form-control" @bind-Value="asset.AssetName" />
+                                    <ValidationMessage For="@(() => asset.AssetName)" class="text-danger" />
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label for="assetType" class="form-label">Asset Type *</label>
+                                    <InputText id="assetType" class="form-control" @bind-Value="asset.AssetType" />
+                                    <ValidationMessage For="@(() => asset.AssetType)" class="text-danger" />
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label for="makeModel" class="form-label">Make/Model</label>
+                                    <InputText id="makeModel" class="form-control" @bind-Value="asset.MakeModel" />
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label for="serialNumber" class="form-label">Serial Number</label>
+                                    <InputText id="serialNumber" class="form-control" @bind-Value="asset.SerialNumber" />
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label for="purchaseDate" class="form-label">Purchase Date</label>
+                                    <InputDate id="purchaseDate" class="form-control" @bind-Value="asset.PurchaseDate" />
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label for="warrantyDate" class="form-label">Warranty Expiry Date</label>
+                                    <InputDate id="warrantyDate" class="form-control" @bind-Value="asset.WarrantyExpiryDate" />
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label for="condition" class="form-label">Condition</label>
+                                    <InputSelect id="condition" class="form-select" @bind-Value="asset.Condition">
+                                        @foreach (AssetCondition condition in Enum.GetValues<AssetCondition>())
+                                        {
+                                            <option value="@condition">@condition</option>
+                                        }
+                                    </InputSelect>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label for="status" class="form-label">Status</label>
+                                    <InputSelect id="status" class="form-select" @bind-Value="asset.Status">
+                                        @foreach (AssetStatus status in Enum.GetValues<AssetStatus>())
+                                        {
+                                            <option value="@status">@status</option>
+                                        }
+                                    </InputSelect>
+                                </div>
+
+                                <div class="col-12">
+                                    <div class="form-check">
+                                        <InputCheckbox id="isSpare" class="form-check-input" @bind-Value="asset.IsSpare" />
+                                        <label class="form-check-label" for="isSpare">
+                                            Is Spare Asset
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <div class="col-12">
+                                    <label for="specifications" class="form-label">Specifications/Details</label>
+                                    <InputTextArea id="specifications" class="form-control" rows="4" 
+                                                   @bind-Value="asset.Specifications" placeholder="Enter asset specifications, details, or notes..."></InputTextArea>
+                                </div>
+                            </div>
+
+                            <div class="d-flex justify-content-between mt-4">
+                                <button type="button" class="btn btn-outline-secondary" @onclick="Cancel">
+                                    <span class="oi oi-x me-2"></span>Cancel
+                                </button>
+                                <button type="submit" class="btn btn-primary" disabled="@isSaving">
+                                    @if (isSaving)
+                                    {
+                                        <span class="spinner-border spinner-border-sm me-2"></span>
+                                    }
+                                    <span class="oi oi-check me-2"></span>
+                                    @(Id.HasValue ? "Update Asset" : "Create Asset")
+                                </button>
+                            </div>
+                        </EditForm>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-lg-4">
+                <div class="card">
+                    <div class="card-header">
+                        <h6 class="mb-0">Asset Information</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-3">
+                            <h6>Asset Condition</h6>
+                            <ul class="list-unstyled small">
+                                <li><span class="badge bg-success me-2">New</span>Brand new asset</li>
+                                <li><span class="badge bg-primary me-2">Good</span>Well maintained, working condition</li>
+                                <li><span class="badge bg-warning me-2">Needs Repair</span>Requires maintenance</li>
+                                <li><span class="badge bg-danger me-2">Damaged</span>Not functional</li>
+                            </ul>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <h6>Asset Status</h6>
+                            <ul class="list-unstyled small">
+                                <li><span class="badge bg-success me-2">Available</span>Ready for assignment</li>
+                                <li><span class="badge bg-warning me-2">Assigned</span>Currently in use</li>
+                                <li><span class="badge bg-danger me-2">Under Repair</span>Being serviced</li>
+                                <li><span class="badge bg-secondary me-2">Retired</span>End of lifecycle</li>
+                            </ul>
+                        </div>
+
+                        <div class="alert alert-info">
+                            <small>
+                                <strong>Tip:</strong> Use detailed specifications to help with asset identification and maintenance tracking.
+                            </small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int? Id { get; set; }
+    
+    private Asset asset = new();
+    private bool isLoading = true;
+    private bool isSaving = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Id.HasValue)
+        {
+            await LoadAsset();
+        }
+        else
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadAsset()
+    {
+        try
+        {
+            var existingAsset = await AssetService.GetAssetByIdAsync(Id.Value);
+            if (existingAsset != null)
+            {
+                asset = existingAsset;
+            }
+            else
+            {
+                await JSRuntime.InvokeVoidAsync("alert", "Asset not found.");
+                Navigation.NavigateTo("/assets");
+            }
+        }
+        catch (Exception ex)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", $"Error loading asset: {ex.Message}");
+            Navigation.NavigateTo("/assets");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task SaveAsset()
+    {
+        isSaving = true;
+        try
+        {
+            if (Id.HasValue)
+            {
+                await AssetService.UpdateAssetAsync(asset);
+                await JSRuntime.InvokeVoidAsync("alert", "Asset updated successfully!");
+            }
+            else
+            {
+                await AssetService.CreateAssetAsync(asset);
+                await JSRuntime.InvokeVoidAsync("alert", "Asset created successfully!");
+            }
+            
+            Navigation.NavigateTo("/assets");
+        }
+        catch (Exception ex)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", $"Error saving asset: {ex.Message}");
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private void Cancel()
+    {
+        Navigation.NavigateTo("/assets");
+    }
+}

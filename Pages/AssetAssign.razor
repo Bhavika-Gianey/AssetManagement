@@ -1,0 +1,274 @@
+@page "/assets/assign/{assetId:int}"
+@using AssetManagement.Services
+@using AssetManagement.Models
+@inject IAssetService AssetService
+@inject IEmployeeService EmployeeService
+@inject NavigationManager Navigation
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Assign Asset - Asset Management</PageTitle>
+
+@if (loading)
+{
+    <div class="text-center py-5">
+        <div class="spinner-border" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+        <p class="mt-2">Loading asset and employees...</p>
+    </div>
+}
+else if (asset == null)
+{
+    <div class="alert alert-warning">
+        <h4>Asset Not Found</h4>
+        <p>The asset you're trying to assign doesn't exist or may have been deleted.</p>
+        <button class="btn btn-primary" @onclick="@(() => Navigation.NavigateTo("/assets"))">
+            Back to Assets
+        </button>
+    </div>
+}
+else
+{
+    <div class="container-fluid">
+        <div class="row">
+            <div class="col-12">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <div>
+                        <h1 class="h3 mb-1">Assign Asset</h1>
+                        <nav aria-label="breadcrumb">
+                            <ol class="breadcrumb">
+                                <li class="breadcrumb-item">
+                                    <a href="/assets" class="text-decoration-none">Assets</a>
+                                </li>
+                                <li class="breadcrumb-item">
+                                    <a href="/assets/@asset.Id" class="text-decoration-none">@asset.AssetName</a>
+                                </li>
+                                <li class="breadcrumb-item active">Assign</li>
+                            </ol>
+                        </nav>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-lg-8">
+                <EditForm Model="assignment" OnValidSubmit="HandleValidSubmit">
+                    <DataAnnotationsValidator />
+                    
+                    <div class="card">
+                        <div class="card-header">
+                            <h5 class="mb-0">
+                                <span class="oi oi-person me-2"></span>Assignment Details
+                            </h5>
+                        </div>
+                        <div class="card-body">
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <div class="mb-3">
+                                        <label class="form-label fw-bold">Employee *</label>
+                                        <InputSelect @bind-Value="assignment.EmployeeId" class="form-select">
+                                            <option value="0">-- Select Employee --</option>
+                                            @foreach (var employee in activeEmployees)
+                                            {
+                                                <option value="@employee.Id">@employee.FullName (@employee.Department)</option>
+                                            }
+                                        </InputSelect>
+                                        <ValidationMessage For="@(() => assignment.EmployeeId)" class="text-danger" />
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="mb-3">
+                                        <label class="form-label fw-bold">Assignment Date *</label>
+                                        <InputDate @bind-Value="assignment.AssignedDate" class="form-control" />
+                                        <ValidationMessage For="@(() => assignment.AssignedDate)" class="text-danger" />
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label class="form-label fw-bold">Notes</label>
+                                <InputTextArea @bind-Value="assignment.Notes" class="form-control" rows="4" 
+                                               placeholder="Enter any notes about this assignment (optional)..." />
+                                <ValidationMessage For="@(() => assignment.Notes)" class="text-danger" />
+                            </div>
+
+                            <div class="d-flex gap-2">
+                                <button type="submit" class="btn btn-success" disabled="@saving">
+                                    @if (saving)
+                                    {
+                                        <span class="spinner-border spinner-border-sm me-2" role="status"></span>
+                                        <span>Assigning...</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="oi oi-check me-2"></span>
+                                        <span>Assign Asset</span>
+                                    }
+                                </button>
+                                <button type="button" class="btn btn-secondary" @onclick="Cancel">
+                                    <span class="oi oi-x me-2"></span>Cancel
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </EditForm>
+            </div>
+
+            <div class="col-lg-4">
+                <!-- Asset Summary Card -->
+                <div class="card mb-4">
+                    <div class="card-header">
+                        <h5 class="mb-0">
+                            <span class="oi oi-info me-2"></span>Asset Summary
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        <table class="table table-borderless table-sm">
+                            <tr>
+                                <td class="fw-bold text-muted">Asset Name:</td>
+                                <td>@asset.AssetName</td>
+                            </tr>
+                            <tr>
+                                <td class="fw-bold text-muted">Type:</td>
+                                <td>@asset.AssetType</td>
+                            </tr>
+                            <tr>
+                                <td class="fw-bold text-muted">Make/Model:</td>
+                                <td>@asset.MakeModel</td>
+                            </tr>
+                            <tr>
+                                <td class="fw-bold text-muted">Serial Number:</td>
+                                <td><code>@asset.SerialNumber</code></td>
+                            </tr>
+                            <tr>
+                                <td class="fw-bold text-muted">Current Status:</td>
+                                <td>
+                                    <span class="badge bg-success">@asset.Status</span>
+                                </td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Tips Card -->
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0">
+                            <span class="oi oi-lightbulb me-2"></span>Tips
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        <ul class="list-unstyled mb-0">
+                            <li class="mb-2">
+                                <span class="oi oi-circle-check text-success me-2"></span>
+                                Only active employees are shown in the list
+                            </li>
+                            <li class="mb-2">
+                                <span class="oi oi-circle-check text-success me-2"></span>
+                                Assignment date defaults to today
+                            </li>
+                            <li class="mb-2">
+                                <span class="oi oi-circle-check text-success me-2"></span>
+                                Notes help track assignment purpose
+                            </li>
+                            <li class="mb-0">
+                                <span class="oi oi-circle-check text-success me-2"></span>
+                                Asset status will change to "Assigned"
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int AssetId { get; set; }
+    
+    private Asset? asset;
+    private List<Employee> activeEmployees = new();
+    private AssetAssignment assignment = new();
+    private bool loading = true;
+    private bool saving = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        loading = true;
+        
+        try
+        {
+            // Load asset and active employees in parallel
+            var assetTask = AssetService.GetAssetByIdAsync(AssetId);
+            var employeesTask = EmployeeService.GetActiveEmployeesAsync();
+            
+            await Task.WhenAll(assetTask, employeesTask);
+            
+            asset = assetTask.Result;
+            activeEmployees = employeesTask.Result;
+            
+            // Initialize assignment
+            assignment = new AssetAssignment
+            {
+                AssetId = AssetId,
+                AssignedDate = DateTime.Today,
+                IsActive = true,
+                Notes = ""
+            };
+        }
+        catch (Exception ex)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", $"Error loading data: {ex.Message}");
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task HandleValidSubmit()
+    {
+        if (assignment.EmployeeId == 0)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", "Please select an employee.");
+            return;
+        }
+
+        saving = true;
+        
+        try
+        {
+            // Create the assignment
+            var success = await AssetService.AssignAssetAsync(assignment);
+            
+            if (success)
+            {
+                await JSRuntime.InvokeVoidAsync("alert", "Asset assigned successfully!");
+                Navigation.NavigateTo($"/assets/{AssetId}");
+            }
+            else
+            {
+                await JSRuntime.InvokeVoidAsync("alert", "Failed to assign asset. Please try again.");
+            }
+        }
+        catch (Exception ex)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", $"Error assigning asset: {ex.Message}");
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private void Cancel()
+    {
+        Navigation.NavigateTo($"/assets/{AssetId}");
+    }
+}

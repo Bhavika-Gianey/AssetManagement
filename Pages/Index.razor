@@ -1,0 +1,287 @@
+﻿@page "/"
+@inject IDashboardService DashboardService
+
+<PageTitle>Dashboard - Asset Management</PageTitle>
+
+<div class="container-fluid">
+    <div class="row mb-4">
+        <div class="col">
+            <h1 class="display-4">Asset Management Dashboard</h1>
+        </div>
+    </div>
+
+    @if (dashboardData == null)
+    {
+        <div class="text-center">
+            <div class="spinner-border" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+    }
+    else
+    {
+        <!-- Summary Cards -->
+        <div class="row g-3 mb-4">
+            <div class="col-md-6 col-lg-3">
+                <div class="card bg-primary text-white">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between">
+                            <div>
+                                <h4 class="card-title">@dashboardData.TotalAssets</h4>
+                                <p class="card-text">Total Assets</p>
+                            </div>
+                            <div class="align-self-center">
+                                <span class="oi oi-laptop fs-1"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-6 col-lg-3">
+                <div class="card bg-success text-white">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between">
+                            <div>
+                                <h4 class="card-title">@dashboardData.AvailableAssets</h4>
+                                <p class="card-text">Available</p>
+                            </div>
+                            <div class="align-self-center">
+                                <span class="oi oi-check fs-1"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-6 col-lg-3">
+                <div class="card bg-warning text-white">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between">
+                            <div>
+                                <h4 class="card-title">@dashboardData.AssignedAssets</h4>
+                                <p class="card-text">Assigned</p>
+                            </div>
+                            <div class="align-self-center">
+                                <span class="oi oi-person fs-1"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-6 col-lg-3">
+                <div class="card bg-info text-white">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between">
+                            <div>
+                                <h4 class="card-title">@dashboardData.SpareAssets</h4>
+                                <p class="card-text">Spare Assets</p>
+                            </div>
+                            <div class="align-self-center">
+                                <span class="oi oi-box fs-1"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-3 mb-4">
+            <div class="col-md-6 col-lg-3">
+                <div class="card bg-danger text-white">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between">
+                            <div>
+                                <h4 class="card-title">@dashboardData.UnderRepairAssets</h4>
+                                <p class="card-text">Under Repair</p>
+                            </div>
+                            <div class="align-self-center">
+                                <span class="oi oi-wrench fs-1"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-6 col-lg-3">
+                <div class="card bg-secondary text-white">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between">
+                            <div>
+                                <h4 class="card-title">@dashboardData.RetiredAssets</h4>
+                                <p class="card-text">Retired</p>
+                            </div>
+                            <div class="align-self-center">
+                                <span class="oi oi-x fs-1"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Assets by Type -->
+        <div class="row g-3">
+            <div class="col-lg-6">
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="card-title mb-0">Assets by Type</h5>
+                    </div>
+                    <div class="card-body">
+                        @if (dashboardData.RecentAssets.Any())
+                        {
+                            <div class="table-responsive">
+                                <table class="table table-sm">
+                                    <thead>
+                                        <tr>
+                                            <th>Asset Name</th>
+                                            <th>Type</th>
+                                            <th>Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var asset in dashboardData.RecentAssets.Take(5))
+                                        {
+                                            <tr>
+                                                <td>@asset.AssetName</td>
+                                                <td>@asset.AssetType</td>
+                                                <td>
+                                                    <span class="badge @GetStatusBadgeClass(asset.Status)">@asset.Status</span>
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                        else
+                        {
+                            <p class="text-muted">No recent assets found.</p>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-6">
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="card-title mb-0">Recently Added Assets</h5>
+                    </div>
+                    <div class="card-body">
+                        @if (dashboardData.RecentAssets.Any())
+                        {
+                            <div class="table-responsive">
+                                <table class="table table-sm">
+                                    <thead>
+                                        <tr>
+                                            <th>Asset</th>
+                                            <th>Type</th>
+                                            <th>Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var asset in dashboardData.RecentAssets)
+                                        {
+                                            <tr>
+                                                <td>@asset.AssetName</td>
+                                                <td>@asset.AssetType</td>
+                                                <td>
+                                                    <span class="badge bg-warning">@asset.Status</span>
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                        else
+                        {
+                            <p class="text-muted">No recent assignments.</p>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        @if (dashboardData.ExpiringWarrantyAssets.Any())
+        {
+            <div class="row g-3 mt-3">
+                <div class="col-12">
+                    <div class="card border-warning">
+                        <div class="card-header bg-warning text-dark">
+                            <h5 class="card-title mb-0">
+                                <span class="oi oi-warning me-2"></span>
+                                Assets with Expiring Warranties (Next 30 Days)
+                            </h5>
+                        </div>
+                        <div class="card-body">
+                            <div class="table-responsive">
+                                <table class="table table-sm">
+                                    <thead>
+                                        <tr>
+                                            <th>Asset Name</th>
+                                            <th>Type</th>
+                                            <th>Serial Number</th>
+                                            <th>Warranty Expiry</th>
+                                            <th>Days Remaining</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var asset in dashboardData.ExpiringWarrantyAssets)
+                                        {
+                                            <tr>
+                                                <td>@asset.AssetName</td>
+                                                <td>@asset.AssetType</td>
+                                                <td>@asset.SerialNumber</td>
+                                                <td>@asset.WarrantyExpiryDate?.ToString("MMM dd, yyyy")</td>
+                                                <td>
+                                                    @if (asset.WarrantyExpiryDate.HasValue)
+                                                    {
+                                                        var daysRemaining = (asset.WarrantyExpiryDate.Value - DateTime.Now).Days;
+                                                        <span class="badge @(daysRemaining <= 7 ? "bg-danger" : daysRemaining <= 15 ? "bg-warning" : "bg-info")">
+                                                            @daysRemaining days
+                                                        </span>
+                                                    }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private DashboardData? dashboardData;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            dashboardData = await DashboardService.GetDashboardDataAsync();
+        }
+        catch (Exception ex)
+        {
+            // Handle error - could show a toast notification or error message
+            Console.WriteLine($"Error loading dashboard: {ex.Message}");
+        }
+    }
+
+    private string GetStatusBadgeClass(AssetStatus status)
+    {
+        return status switch
+        {
+            AssetStatus.Available => "bg-success",
+            AssetStatus.Assigned => "bg-warning",
+            AssetStatus.UnderRepair => "bg-danger",
+            AssetStatus.Retired => "bg-secondary",
+            _ => "bg-primary"
+        };
+    }
+}

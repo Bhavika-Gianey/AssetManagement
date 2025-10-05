@@ -1,0 +1,260 @@
+@page "/employees"
+@inject IEmployeeService EmployeeService
+@inject NavigationManager Navigation
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Employees - Asset Management</PageTitle>
+
+<div class="container-fluid">
+    <div class="row mb-4">
+        <div class="col">
+            <h1>Employee Management</h1>
+            <p class="text-muted">Manage employees in your organization</p>
+        </div>
+        <div class="col-auto">
+            <button class="btn btn-primary" @onclick="CreateNewEmployee">
+                <span class="oi oi-plus me-2"></span>Add New Employee
+            </button>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center">
+            <div class="spinner-border" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+    }
+    else if (employees != null)
+    {
+        <!-- Search -->
+        <div class="row mb-3">
+            <div class="col-md-6">
+                <div class="input-group">
+                    <input type="text" class="form-control" @bind="searchTerm" 
+                           @onkeypress="@(async (e) => { if (e.Key == "Enter") await FilterEmployees(); })"
+                           placeholder="Search employees by name, email, department..." />
+                    <button class="btn btn-outline-primary" @onclick="FilterEmployees">
+                        <span class="oi oi-magnifying-glass"></span>
+                    </button>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <select class="form-select" @bind="statusFilter" @bind:after="FilterEmployees">
+                    <option value="">All Employees</option>
+                    <option value="Active">Active Only</option>
+                    <option value="Inactive">Inactive Only</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Results -->
+        <div class="row mb-3">
+            <div class="col">
+                <p class="text-muted">Showing @filteredEmployees.Count of @employees.Count employees</p>
+            </div>
+        </div>
+
+        <!-- Employees Grid -->
+        <div class="row g-3">
+            @foreach (var employee in filteredEmployees)
+            {
+                <div class="col-lg-6 col-xl-4">
+                    <div class="card h-100">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start mb-3">
+                                <div>
+                                    <h5 class="card-title mb-1">@employee.FullName</h5>
+                                    <span class="badge @(employee.Status == EmployeeStatus.Active ? "bg-success" : "bg-secondary")">
+                                        @employee.Status
+                                    </span>
+                                </div>
+                                <div class="dropdown">
+                                    <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" 
+                                            data-bs-toggle="dropdown">
+                                        <span class="oi oi-ellipses"></span>
+                                    </button>
+                                    <ul class="dropdown-menu">
+                                        <li><button class="dropdown-item" @onclick="@(() => ViewEmployee(employee.Id))">
+                                            <span class="oi oi-eye me-2"></span>View Details
+                                        </button></li>
+                                        <li><button class="dropdown-item" @onclick="@(() => EditEmployee(employee.Id))">
+                                            <span class="oi oi-pencil me-2"></span>Edit
+                                        </button></li>
+                                        <li><hr class="dropdown-divider"></li>
+                                        <li><button class="dropdown-item text-danger" @onclick="@(() => DeleteEmployee(employee.Id))">
+                                            <span class="oi oi-trash me-2"></span>Delete
+                                        </button></li>
+                                    </ul>
+                                </div>
+                            </div>
+
+                            <div class="mb-2">
+                                <small class="text-muted">Department:</small><br>
+                                <strong>@employee.Department</strong>
+                            </div>
+
+                            <div class="mb-2">
+                                <small class="text-muted">Designation:</small><br>
+                                <strong>@employee.Designation</strong>
+                            </div>
+
+                            <div class="mb-2">
+                                <small class="text-muted">Email:</small><br>
+                                <a href="mailto:@employee.Email" class="text-decoration-none">@employee.Email</a>
+                            </div>
+
+                            @if (!string.IsNullOrEmpty(employee.PhoneNumber))
+                            {
+                                <div class="mb-2">
+                                    <small class="text-muted">Phone:</small><br>
+                                    <a href="tel:@employee.PhoneNumber" class="text-decoration-none">@employee.PhoneNumber</a>
+                                </div>
+                            }
+
+                            <div class="mb-3">
+                                <small class="text-muted">Member since:</small><br>
+                                <span>@employee.CreatedDate.ToString("MMM dd, yyyy")</span>
+                            </div>
+
+                            <!-- Asset Assignment Info -->
+                            @if (employee.AssetAssignments.Any(aa => aa.IsActive))
+                            {
+                                <div class="alert alert-info py-2">
+                                    <small>
+                                        <span class="oi oi-laptop me-1"></span>
+                                        Has @employee.AssetAssignments.Count(aa => aa.IsActive) active asset assignment(s)
+                                    </small>
+                                </div>
+                            }
+                        </div>
+                        <div class="card-footer bg-transparent">
+                            <div class="btn-group w-100">
+                                <button class="btn btn-outline-primary btn-sm" @onclick="@(() => ViewEmployee(employee.Id))">
+                                    <span class="oi oi-eye me-1"></span>View
+                                </button>
+                                <button class="btn btn-outline-secondary btn-sm" @onclick="@(() => EditEmployee(employee.Id))">
+                                    <span class="oi oi-pencil me-1"></span>Edit
+                                </button>
+                                @if (employee.Status == EmployeeStatus.Active)
+                                {
+                                    <button class="btn btn-outline-success btn-sm" @onclick="@(() => ViewAssignments(employee.Id))">
+                                        <span class="oi oi-laptop me-1"></span>Assets
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+
+        @if (!filteredEmployees.Any())
+        {
+            <div class="text-center py-5">
+                <div class="text-muted">
+                    <span class="oi oi-info display-4 d-block mb-3"></span>
+                    <h5>No employees found</h5>
+                    <p>@(string.IsNullOrEmpty(searchTerm) ? "Start by adding your first employee." : "Try adjusting your search criteria.")</p>
+                    @if (string.IsNullOrEmpty(searchTerm))
+                    {
+                        <button class="btn btn-primary" @onclick="CreateNewEmployee">
+                            <span class="oi oi-plus me-2"></span>Add First Employee
+                        </button>
+                    }
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private List<Employee>? employees;
+    private List<Employee> filteredEmployees = new();
+    private bool isLoading = true;
+    private string searchTerm = string.Empty;
+    private string statusFilter = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadEmployees();
+    }
+
+    private async Task LoadEmployees()
+    {
+        isLoading = true;
+        try
+        {
+            employees = await EmployeeService.GetAllEmployeesAsync();
+            await FilterEmployees();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading employees: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task FilterEmployees()
+    {
+        if (employees == null) return;
+
+        filteredEmployees = employees.Where(e =>
+        {
+            var matchesSearch = string.IsNullOrEmpty(searchTerm) ||
+                               e.FullName.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ||
+                               e.Email.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ||
+                               e.Department.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ||
+                               e.Designation.Contains(searchTerm, StringComparison.OrdinalIgnoreCase);
+
+            var matchesStatus = string.IsNullOrEmpty(statusFilter) ||
+                               (statusFilter == "Active" && e.Status == EmployeeStatus.Active) ||
+                               (statusFilter == "Inactive" && e.Status == EmployeeStatus.Inactive);
+
+            return matchesSearch && matchesStatus;
+        }).ToList();
+
+        StateHasChanged();
+        await Task.CompletedTask;
+    }
+
+    private void CreateNewEmployee()
+    {
+        Navigation.NavigateTo("/employees/create");
+    }
+
+    private void ViewEmployee(int id)
+    {
+        Navigation.NavigateTo($"/employees/{id}");
+    }
+
+    private void EditEmployee(int id)
+    {
+        Navigation.NavigateTo($"/employees/edit/{id}");
+    }
+
+    private void ViewAssignments(int id)
+    {
+        Navigation.NavigateTo($"/employees/{id}/assignments");
+    }
+
+    private async Task DeleteEmployee(int id)
+    {
+        if (await JSRuntime.InvokeAsync<bool>("confirm", "Are you sure you want to delete this employee?"))
+        {
+            try
+            {
+                await EmployeeService.DeleteEmployeeAsync(id);
+                await LoadEmployees();
+            }
+            catch (Exception ex)
+            {
+                await JSRuntime.InvokeVoidAsync("alert", $"Error deleting employee: {ex.Message}");
+            }
+        }
+    }
+}

@@ -1,0 +1,396 @@
+@page "/employees/{id:int}"
+@using AssetManagement.Services
+@using AssetManagement.Models
+@inject IEmployeeService EmployeeService
+@inject IAssetService AssetService
+@inject NavigationManager Navigation
+
+<PageTitle>Employee Details - Asset Management</PageTitle>
+
+@if (loading)
+{
+    <div class="text-center py-5">
+        <div class="spinner-border" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+        <p class="mt-2">Loading employee details...</p>
+    </div>
+}
+else if (employee == null)
+{
+    <div class="alert alert-warning">
+        <h4>Employee Not Found</h4>
+        <p>The employee you're looking for doesn't exist or may have been deleted.</p>
+        <button class="btn btn-primary" @onclick="@(() => Navigation.NavigateTo("/employees"))">
+            Back to Employees
+        </button>
+    </div>
+}
+else
+{
+    <div class="container-fluid">
+        <div class="row">
+            <div class="col-12">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <div>
+                        <h1 class="h3 mb-1">@employee.FullName</h1>
+                        <nav aria-label="breadcrumb">
+                            <ol class="breadcrumb">
+                                <li class="breadcrumb-item">
+                                    <a href="/employees" class="text-decoration-none">Employees</a>
+                                </li>
+                                <li class="breadcrumb-item active">@employee.FullName</li>
+                            </ol>
+                        </nav>
+                    </div>
+                    <div class="btn-group">
+                        <button class="btn btn-primary" @onclick="@(() => Navigation.NavigateTo($"/employees/edit/{employee.Id}"))">
+                            <span class="oi oi-pencil me-2"></span>Edit Employee
+                        </button>
+                        @if (employee.Status == EmployeeStatus.Active)
+                        {
+                            <button class="btn btn-success" @onclick="@(() => Navigation.NavigateTo($"/employees/{employee.Id}/assignments"))">
+                                <span class="oi oi-laptop me-2"></span>View Assets
+                            </button>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <!-- Employee Information Card -->
+            <div class="col-lg-8">
+                <div class="card mb-4">
+                    <div class="card-header">
+                        <h5 class="mb-0">
+                            <span class="oi oi-person me-2"></span>Employee Information
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <table class="table table-borderless">
+                                    <tr>
+                                        <td class="fw-bold text-muted">Full Name:</td>
+                                        <td>@employee.FullName</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="fw-bold text-muted">Department:</td>
+                                        <td>@employee.Department</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="fw-bold text-muted">Designation:</td>
+                                        <td>@employee.Designation</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="fw-bold text-muted">Status:</td>
+                                        <td>
+                                            <span class="badge @GetStatusBadgeClass(employee.Status) fs-6">
+                                                @employee.Status
+                                            </span>
+                                        </td>
+                                    </tr>
+                                </table>
+                            </div>
+                            <div class="col-md-6">
+                                <table class="table table-borderless">
+                                    <tr>
+                                        <td class="fw-bold text-muted">Email:</td>
+                                        <td>
+                                            <a href="mailto:@employee.Email" class="text-decoration-none">
+                                                @employee.Email
+                                            </a>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="fw-bold text-muted">Phone:</td>
+                                        <td>
+                                            <a href="tel:@employee.PhoneNumber" class="text-decoration-none">
+                                                @employee.PhoneNumber
+                                            </a>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="fw-bold text-muted">Joined Date:</td>
+                                        <td>@employee.CreatedDate.ToString("MMMM dd, yyyy")</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="fw-bold text-muted">Days with Company:</td>
+                                        <td>@((DateTime.Now - employee.CreatedDate).Days) days</td>
+                                    </tr>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Current Asset Assignments -->
+                <div class="card mb-4">
+                    <div class="card-header">
+                        <h5 class="mb-0">
+                            <span class="oi oi-laptop me-2"></span>Current Asset Assignments
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        @if (employee.AssetAssignments != null && employee.AssetAssignments.Any(aa => aa.IsActive))
+                        {
+                            <div class="table-responsive">
+                                <table class="table table-hover">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>Asset Name</th>
+                                            <th>Type</th>
+                                            <th>Serial Number</th>
+                                            <th>Assigned Date</th>
+                                            <th>Duration</th>
+                                            <th>Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var assignment in employee.AssetAssignments.Where(aa => aa.IsActive))
+                                        {
+                                            <tr>
+                                                <td>
+                                                    <strong>@assignment.Asset.AssetName</strong>
+                                                    @if (assignment.Asset.IsSpare)
+                                                    {
+                                                        <span class="badge bg-info ms-1">Spare</span>
+                                                    }
+                                                </td>
+                                                <td>@assignment.Asset.AssetType</td>
+                                                <td><code>@assignment.Asset.SerialNumber</code></td>
+                                                <td>@assignment.AssignedDate.ToString("MMM dd, yyyy")</td>
+                                                <td>@((DateTime.Now - assignment.AssignedDate).Days) days</td>
+                                                <td>
+                                                    <div class="btn-group btn-group-sm">
+                                                        <button class="btn btn-outline-info" @onclick="@(() => Navigation.NavigateTo($"/assets/{assignment.Asset.Id}"))">
+                                                            <span class="oi oi-eye"></span>
+                                                        </button>
+                                                        <button class="btn btn-outline-warning" @onclick="@(() => Navigation.NavigateTo($"/assets/return/{assignment.Asset.Id}"))">
+                                                            <span class="oi oi-action-undo"></span>
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="text-center py-4">
+                                <span class="oi oi-info text-muted" style="font-size: 2rem;"></span>
+                                <h5 class="text-muted mt-2">No Active Assignments</h5>
+                                <p class="text-muted">This employee currently has no assets assigned.</p>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- Statistics and Actions -->
+            <div class="col-lg-4">
+                <!-- Quick Stats Card -->
+                <div class="card mb-4">
+                    <div class="card-header">
+                        <h5 class="mb-0">
+                            <span class="oi oi-bar-chart me-2"></span>Quick Statistics
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        @{
+                            var activeAssignments = employee.AssetAssignments?.Count(aa => aa.IsActive) ?? 0;
+                            var totalAssignments = employee.AssetAssignments?.Count() ?? 0;
+                            var completedAssignments = totalAssignments - activeAssignments;
+                        }
+                        
+                        <div class="row text-center">
+                            <div class="col-4">
+                                <div class="p-3">
+                                    <h4 class="text-primary mb-1">@activeAssignments</h4>
+                                    <small class="text-muted">Active Assets</small>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="p-3">
+                                    <h4 class="text-success mb-1">@completedAssignments</h4>
+                                    <small class="text-muted">Returned</small>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="p-3">
+                                    <h4 class="text-info mb-1">@totalAssignments</h4>
+                                    <small class="text-muted">Total</small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Assignment History Summary -->
+                <div class="card mb-4">
+                    <div class="card-header">
+                        <h5 class="mb-0">
+                            <span class="oi oi-clock me-2"></span>Assignment History
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        @if (employee.AssetAssignments != null && employee.AssetAssignments.Any())
+                        {
+                            var recentAssignments = employee.AssetAssignments
+                                .OrderByDescending(aa => aa.AssignedDate)
+                                .Take(5);
+                                
+                            <div class="timeline">
+                                @foreach (var assignment in recentAssignments)
+                                {
+                                    <div class="timeline-item mb-3">
+                                        <div class="d-flex align-items-start">
+                                            <div class="timeline-marker">
+                                                <span class="badge @(assignment.IsActive ? "bg-success" : "bg-secondary") rounded-pill">
+                                                    @(assignment.IsActive ? "Active" : "Complete")
+                                                </span>
+                                            </div>
+                                            <div class="timeline-content ms-3">
+                                                <h6 class="mb-1">@assignment.Asset.AssetName</h6>
+                                                <p class="small text-muted mb-1">
+                                                    <strong>Assigned:</strong> @assignment.AssignedDate.ToString("MMM dd, yyyy")
+                                                </p>
+                                                @if (assignment.ReturnedDate.HasValue)
+                                                {
+                                                    <p class="small text-muted mb-1">
+                                                        <strong>Returned:</strong> @assignment.ReturnedDate.Value.ToString("MMM dd, yyyy")
+                                                    </p>
+                                                }
+                                                @if (!string.IsNullOrWhiteSpace(assignment.Notes))
+                                                {
+                                                    <p class="small mb-0">
+                                                        <em>@assignment.Notes</em>
+                                                    </p>
+                                                }
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                            
+                            @if (employee.AssetAssignments.Count() > 5)
+                            {
+                                <div class="text-center">
+                                    <button class="btn btn-outline-primary btn-sm" @onclick="@(() => Navigation.NavigateTo($"/employees/{employee.Id}/assignments"))">
+                                        View All Assignments
+                                    </button>
+                                </div>
+                            }
+                        }
+                        else
+                        {
+                            <div class="text-center py-3">
+                                <span class="oi oi-info text-muted" style="font-size: 2rem;"></span>
+                                <p class="text-muted mt-2 mb-0">No assignment history</p>
+                                <small class="text-muted">This employee has never been assigned assets.</small>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <!-- Quick Actions Card -->
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0">
+                            <span class="oi oi-wrench me-2"></span>Quick Actions
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="d-grid gap-2">
+                            <button class="btn btn-outline-primary" @onclick="@(() => Navigation.NavigateTo($"/employees/edit/{employee.Id}"))">
+                                <span class="oi oi-pencil me-2"></span>Edit Employee Details
+                            </button>
+                            
+                            @if (employee.Status == EmployeeStatus.Active)
+                            {
+                                <button class="btn btn-outline-success" @onclick="@(() => Navigation.NavigateTo($"/employees/{employee.Id}/assignments"))">
+                                    <span class="oi oi-laptop me-2"></span>View All Assets
+                                </button>
+                                
+                                <button class="btn btn-outline-info" @onclick="@(() => Navigation.NavigateTo("/assets?assignedTo=" + employee.Id))">
+                                    <span class="oi oi-plus me-2"></span>Assign New Asset
+                                </button>
+                            }
+                            
+                            <hr>
+                            
+                            <button class="btn btn-outline-secondary" @onclick="@(() => Navigation.NavigateTo("/employees"))">
+                                <span class="oi oi-arrow-left me-2"></span>Back to Employees List
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<style>
+    .timeline-marker {
+        min-width: fit-content;
+    }
+    
+    .timeline-content {
+        flex: 1;
+    }
+    
+    .timeline-item:not(:last-child) {
+        border-left: 2px solid #e9ecef;
+        padding-left: 1rem;
+        margin-left: 1rem;
+    }
+</style>
+
+@code {
+    [Parameter] public int Id { get; set; }
+    
+    private Employee? employee;
+    private bool loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadEmployee();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadEmployee();
+    }
+
+    private async Task LoadEmployee()
+    {
+        loading = true;
+        
+        try
+        {
+            employee = await EmployeeService.GetEmployeeByIdAsync(Id);
+        }
+        catch (Exception ex)
+        {
+            // Handle error - could log or show error message
+            employee = null;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private string GetStatusBadgeClass(EmployeeStatus status)
+    {
+        return status switch
+        {
+            EmployeeStatus.Active => "bg-success text-white",
+            EmployeeStatus.Inactive => "bg-secondary text-white",
+            _ => "bg-light text-dark"
+        };
+    }
+}

@@ -1,0 +1,406 @@
+@page "/assets"
+@inject IAssetService AssetService
+@inject IEmployeeService EmployeeService
+@inject NavigationManager Navigation
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Assets - Asset Management</PageTitle>
+
+<div class="container-fluid">
+    <div class="row mb-4">
+        <div class="col">
+            <h1>Asset Management</h1>
+            <p class="text-muted">Manage your organization's assets</p>
+        </div>
+        <div class="col-auto">
+            <button class="btn btn-primary" @onclick="CreateNewAsset">
+                <span class="oi oi-plus me-2"></span>Add New Asset
+            </button>
+        </div>
+    </div>
+
+    <!-- Search and Filter -->
+    <div class="card mb-4">
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label for="searchTerm" class="form-label">Search</label>
+                    <input type="text" class="form-control" id="searchTerm" @bind="searchFilter.SearchTerm" 
+                           @onkeypress="@(async (e) => { if (e.Key == "Enter") await SearchAssets(); })"
+                           placeholder="Asset name, model, serial..." />
+                </div>
+                <div class="col-md-2">
+                    <label for="assetType" class="form-label">Asset Type</label>
+                    <select class="form-select" id="assetType" @bind="searchFilter.AssetType">
+                        <option value="">All Types</option>
+                        @foreach (var type in assetTypes)
+                        {
+                            <option value="@type">@type</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label for="status" class="form-label">Status</label>
+                    <select class="form-select" id="status" @bind="searchFilter.Status">
+                        <option value="">All Status</option>
+                        @foreach (AssetStatus status in Enum.GetValues<AssetStatus>())
+                        {
+                            <option value="@((int)status)">@status</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label for="serialNumber" class="form-label">Serial Number</label>
+                    <input type="text" class="form-control" id="serialNumber" @bind="searchFilter.SerialNumber" 
+                           placeholder="Serial number..." />
+                </div>
+                <div class="col-md-2">
+                    <label for="assignedEmployee" class="form-label">Assigned Employee</label>
+                    <input type="text" class="form-control" id="assignedEmployee" @bind="searchFilter.AssignedEmployee" 
+                           placeholder="Employee name..." />
+                </div>
+                <div class="col-md-1">
+                    <label for="pageSize" class="form-label">Page Size</label>
+                    <select class="form-select" id="pageSize" @bind="searchFilter.PageSize">
+                        <option value="10">10</option>
+                        <option value="25">25</option>
+                        <option value="50">50</option>
+                        <option value="100">100</option>
+                    </select>
+                </div>
+                <div class="col-md-1">
+                    <label class="form-label">&nbsp;</label>
+                    <div>
+                        <button class="btn btn-outline-primary w-100" @onclick="SearchAssets">
+                            <span class="oi oi-magnifying-glass"></span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center">
+            <div class="spinner-border" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+    }
+    else if (assetsResult != null)
+    {
+        <!-- Results Info -->
+        <div class="row mb-3">
+            <div class="col">
+                <p class="text-muted">
+                    Showing @((assetsResult.PageNumber - 1) * assetsResult.PageSize + 1) to 
+                    @Math.Min(assetsResult.PageNumber * assetsResult.PageSize, assetsResult.TotalCount) 
+                    of @assetsResult.TotalCount assets
+                </p>
+            </div>
+            <div class="col-auto">
+                <button class="btn btn-outline-success btn-sm" @onclick="ExportAssets">
+                    <span class="oi oi-spreadsheet me-2"></span>Export to Excel
+                </button>
+            </div>
+        </div>
+
+        <!-- Assets Table -->
+        <div class="card">
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>
+                                    <button class="btn btn-link p-0 text-decoration-none text-dark fw-bold" 
+                                            @onclick="@(() => SortBy("AssetName"))">
+                                        Asset Name
+                                        @if (searchFilter.SortBy == "AssetName")
+                                        {
+                                            <span class="oi oi-caret-@(searchFilter.SortDescending ? "top" : "bottom")"></span>
+                                        }
+                                    </button>
+                                </th>
+                                <th>
+                                    <button class="btn btn-link p-0 text-decoration-none text-dark fw-bold" 
+                                            @onclick="@(() => SortBy("AssetType"))">
+                                        Type
+                                        @if (searchFilter.SortBy == "AssetType")
+                                        {
+                                            <span class="oi oi-caret-@(searchFilter.SortDescending ? "top" : "bottom")"></span>
+                                        }
+                                    </button>
+                                </th>
+                                <th>Make/Model</th>
+                                <th>Serial Number</th>
+                                <th>
+                                    <button class="btn btn-link p-0 text-decoration-none text-dark fw-bold" 
+                                            @onclick="@(() => SortBy("Status"))">
+                                        Status
+                                        @if (searchFilter.SortBy == "Status")
+                                        {
+                                            <span class="oi oi-caret-@(searchFilter.SortDescending ? "top" : "bottom")"></span>
+                                        }
+                                    </button>
+                                </th>
+                                <th>Condition</th>
+                                <th>Purchase Date</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var asset in assetsResult.Items)
+                            {
+                                <tr>
+                                    <td>
+                                        <strong>@asset.AssetName</strong>
+                                        @if (asset.IsSpare)
+                                        {
+                                            <span class="badge bg-info ms-2">Spare</span>
+                                        }
+                                    </td>
+                                    <td>@asset.AssetType</td>
+                                    <td>@asset.MakeModel</td>
+                                    <td><code>@asset.SerialNumber</code></td>
+                                    <td>
+                                        <span class="badge @GetStatusBadgeClass(asset.Status)">
+                                            @asset.Status
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <span class="badge @GetConditionBadgeClass(asset.Condition)">
+                                            @asset.Condition
+                                        </span>
+                                    </td>
+                                    <td>@asset.PurchaseDate?.ToString("MMM dd, yyyy")</td>
+                                    <td>
+                                        <div class="btn-group btn-group-sm">
+                                            <button class="btn btn-outline-primary" @onclick="@(() => ViewAsset(asset.Id))">
+                                                <span class="oi oi-eye"></span>
+                                            </button>
+                                            <button class="btn btn-outline-secondary" @onclick="@(() => EditAsset(asset.Id))">
+                                                <span class="oi oi-pencil"></span>
+                                            </button>
+                                            @if (asset.Status == AssetStatus.Available)
+                                            {
+                                                <button class="btn btn-outline-success" @onclick="@(() => AssignAsset(asset.Id))">
+                                                    <span class="oi oi-person"></span>
+                                                </button>
+                                            }
+                                            else if (asset.Status == AssetStatus.Assigned)
+                                            {
+                                                <button class="btn btn-outline-warning" @onclick="@(() => ReturnAsset(asset.Id))">
+                                                    <span class="oi oi-action-undo"></span>
+                                                </button>
+                                            }
+                                            <button class="btn btn-outline-danger" @onclick="@(() => DeleteAsset(asset.Id))">
+                                                <span class="oi oi-trash"></span>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Pagination -->
+        @if (assetsResult.TotalPages > 1)
+        {
+            <nav class="mt-4">
+                <ul class="pagination justify-content-center">
+                    <li class="page-item @(assetsResult.HasPreviousPage ? "" : "disabled")">
+                        <button class="page-link" @onclick="@(() => GoToPage(assetsResult.PageNumber - 1))" 
+                                disabled="@(!assetsResult.HasPreviousPage)">
+                            Previous
+                        </button>
+                    </li>
+
+                    @for (int i = Math.Max(1, assetsResult.PageNumber - 2); i <= Math.Min(assetsResult.TotalPages, assetsResult.PageNumber + 2); i++)
+                    {
+                        var pageNum = i;
+                        <li class="page-item @(assetsResult.PageNumber == pageNum ? "active" : "")">
+                            <button class="page-link" @onclick="@(() => GoToPage(pageNum))">@pageNum</button>
+                        </li>
+                    }
+
+                    <li class="page-item @(assetsResult.HasNextPage ? "" : "disabled")">
+                        <button class="page-link" @onclick="@(() => GoToPage(assetsResult.PageNumber + 1))" 
+                                disabled="@(!assetsResult.HasNextPage)">
+                            Next
+                        </button>
+                    </li>
+                </ul>
+            </nav>
+        }
+    }
+</div>
+
+@code {
+    private PagedResult<Asset>? assetsResult;
+    private AssetSearchFilter searchFilter = new();
+    private List<string> assetTypes = new();
+    private bool isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Handle query parameters
+        var uri = new Uri(Navigation.Uri);
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
+        
+        if (query.ContainsKey("assignedTo"))
+        {
+            var employeeId = query["assignedTo"].ToString();
+            if (int.TryParse(employeeId, out int empId))
+            {
+                // Get the employee name for display
+                try
+                {
+                    var employee = await EmployeeService.GetEmployeeByIdAsync(empId);
+                    if (employee != null)
+                    {
+                        searchFilter.AssignedEmployee = employee.FullName;
+                        searchFilter.Status = AssetStatus.Assigned; // Filter to assigned assets only
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Error loading employee for filter: {ex.Message}");
+                }
+            }
+        }
+        
+        if (query.ContainsKey("available") && query["available"] == "true")
+        {
+            searchFilter.Status = AssetStatus.Available;
+        }
+
+        await LoadAssetTypes();
+        await SearchAssets();
+    }
+
+    private async Task LoadAssetTypes()
+    {
+        try
+        {
+            assetTypes = await AssetService.GetAssetTypesAsync();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading asset types: {ex.Message}");
+        }
+    }
+
+    private async Task SearchAssets()
+    {
+        isLoading = true;
+        try
+        {
+            assetsResult = await AssetService.GetAssetsPagedAsync(searchFilter);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error searching assets: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task SortBy(string sortField)
+    {
+        if (searchFilter.SortBy == sortField)
+        {
+            searchFilter.SortDescending = !searchFilter.SortDescending;
+        }
+        else
+        {
+            searchFilter.SortBy = sortField;
+            searchFilter.SortDescending = false;
+        }
+        searchFilter.PageNumber = 1;
+        await SearchAssets();
+    }
+
+    private async Task GoToPage(int pageNumber)
+    {
+        searchFilter.PageNumber = pageNumber;
+        await SearchAssets();
+    }
+
+    private void CreateNewAsset()
+    {
+        Navigation.NavigateTo("/assets/create");
+    }
+
+    private void ViewAsset(int id)
+    {
+        Navigation.NavigateTo($"/assets/{id}");
+    }
+
+    private void EditAsset(int id)
+    {
+        Navigation.NavigateTo($"/assets/edit/{id}");
+    }
+
+    private void AssignAsset(int id)
+    {
+        Navigation.NavigateTo($"/assets/assign/{id}");
+    }
+
+    private void ReturnAsset(int id)
+    {
+        Navigation.NavigateTo($"/assets/return/{id}");
+    }
+
+    private async Task DeleteAsset(int id)
+    {
+        if (await JSRuntime.InvokeAsync<bool>("confirm", "Are you sure you want to delete this asset?"))
+        {
+            try
+            {
+                await AssetService.DeleteAssetAsync(id);
+                await SearchAssets();
+            }
+            catch (Exception ex)
+            {
+                await JSRuntime.InvokeVoidAsync("alert", $"Error deleting asset: {ex.Message}");
+            }
+        }
+    }
+
+    private async Task ExportAssets()
+    {
+        // Implementation would go here for Excel export
+        await JSRuntime.InvokeVoidAsync("alert", "Export functionality will be implemented.");
+    }
+
+    private string GetStatusBadgeClass(AssetStatus status)
+    {
+        return status switch
+        {
+            AssetStatus.Available => "bg-success",
+            AssetStatus.Assigned => "bg-warning",
+            AssetStatus.UnderRepair => "bg-danger",
+            AssetStatus.Retired => "bg-secondary",
+            _ => "bg-primary"
+        };
+    }
+
+    private string GetConditionBadgeClass(AssetCondition condition)
+    {
+        return condition switch
+        {
+            AssetCondition.New => "bg-success",
+            AssetCondition.Good => "bg-primary",
+            AssetCondition.NeedsRepair => "bg-warning",
+            AssetCondition.Damaged => "bg-danger",
+            _ => "bg-secondary"
+        };
+    }
+}

@@ -1,0 +1,361 @@
+@page "/assets/{id:int}"
+@using AssetManagement.Services
+@using AssetManagement.Models
+@inject IAssetService AssetService
+@inject NavigationManager Navigation
+
+<PageTitle>Asset Details - Asset Management</PageTitle>
+
+@if (loading)
+{
+    <div class="text-center py-5">
+        <div class="spinner-border" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+        <p class="mt-2">Loading asset details...</p>
+    </div>
+}
+else if (asset == null)
+{
+    <div class="alert alert-warning">
+        <h4>Asset Not Found</h4>
+        <p>The asset you're looking for doesn't exist or may have been deleted.</p>
+        <button class="btn btn-primary" @onclick="@(() => Navigation.NavigateTo("/assets"))">
+            Back to Assets
+        </button>
+    </div>
+}
+else
+{
+    <div class="container-fluid">
+        <div class="row">
+            <div class="col-12">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <div>
+                        <h1 class="h3 mb-1">@asset.AssetName</h1>
+                        <nav aria-label="breadcrumb">
+                            <ol class="breadcrumb">
+                                <li class="breadcrumb-item">
+                                    <a href="/assets" class="text-decoration-none">Assets</a>
+                                </li>
+                                <li class="breadcrumb-item active">@asset.AssetName</li>
+                            </ol>
+                        </nav>
+                    </div>
+                    <div class="btn-group">
+                        <button class="btn btn-primary" @onclick="@(() => Navigation.NavigateTo($"/assets/edit/{asset.Id}"))">
+                            <span class="oi oi-pencil me-2"></span>Edit Asset
+                        </button>
+                        @if (asset.Status == AssetStatus.Available)
+                        {
+                            <button class="btn btn-success" @onclick="@(() => Navigation.NavigateTo($"/assets/assign/{asset.Id}"))">
+                                <span class="oi oi-person me-2"></span>Assign Asset
+                            </button>
+                        }
+                        else if (asset.Status == AssetStatus.Assigned)
+                        {
+                            <button class="btn btn-warning" @onclick="@(() => Navigation.NavigateTo($"/assets/return/{asset.Id}"))">
+                                <span class="oi oi-action-undo me-2"></span>Return Asset
+                            </button>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <!-- Asset Information Card -->
+            <div class="col-lg-8">
+                <div class="card mb-4">
+                    <div class="card-header">
+                        <h5 class="mb-0">
+                            <span class="oi oi-info me-2"></span>Asset Information
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <table class="table table-borderless">
+                                    <tr>
+                                        <td class="fw-bold text-muted">Asset Name:</td>
+                                        <td>@asset.AssetName</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="fw-bold text-muted">Asset Type:</td>
+                                        <td>@asset.AssetType</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="fw-bold text-muted">Make/Model:</td>
+                                        <td>@asset.MakeModel</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="fw-bold text-muted">Serial Number:</td>
+                                        <td><code>@asset.SerialNumber</code></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="fw-bold text-muted">Status:</td>
+                                        <td>
+                                            <span class="badge @GetStatusBadgeClass(asset.Status) fs-6">
+                                                @asset.Status
+                                            </span>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="fw-bold text-muted">Condition:</td>
+                                        <td>
+                                            <span class="badge @GetConditionBadgeClass(asset.Condition) fs-6">
+                                                @asset.Condition
+                                            </span>
+                                        </td>
+                                    </tr>
+                                </table>
+                            </div>
+                            <div class="col-md-6">
+                                <table class="table table-borderless">
+                                    <tr>
+                                        <td class="fw-bold text-muted">Purchase Date:</td>
+                                        <td>
+                                            @if (asset.PurchaseDate.HasValue)
+                                            {
+                                                @asset.PurchaseDate.Value.ToString("MMMM dd, yyyy")
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted">Not specified</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="fw-bold text-muted">Warranty Expiry:</td>
+                                        <td>
+                                            @if (asset.WarrantyExpiryDate.HasValue)
+                                            {
+                                                var daysLeft = (asset.WarrantyExpiryDate.Value - DateTime.Now).Days;
+                                                <span class="@(daysLeft < 90 ? "text-warning" : daysLeft < 30 ? "text-danger" : "")">
+                                                    @asset.WarrantyExpiryDate.Value.ToString("MMMM dd, yyyy")
+                                                    @if (daysLeft > 0)
+                                                    {
+                                                        <small class="text-muted">(@daysLeft days left)</small>
+                                                    }
+                                                    else if (daysLeft < 0)
+                                                    {
+                                                        <small class="text-danger">(Expired @Math.Abs(daysLeft) days ago)</small>
+                                                    }
+                                                    else
+                                                    {
+                                                        <small class="text-warning">(Expires today!)</small>
+                                                    }
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted">Not specified</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="fw-bold text-muted">Is Spare:</td>
+                                        <td>
+                                            @if (asset.IsSpare)
+                                            {
+                                                <span class="badge bg-info">Yes</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted">No</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="fw-bold text-muted">Created:</td>
+                                        <td class="small text-muted">@asset.CreatedDate.ToString("MMM dd, yyyy h:mm tt")</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="fw-bold text-muted">Last Updated:</td>
+                                        <td class="small text-muted">@asset.UpdatedDate.ToString("MMM dd, yyyy h:mm tt")</td>
+                                    </tr>
+                                </table>
+                            </div>
+                        </div>
+                        
+                        @if (!string.IsNullOrWhiteSpace(asset.Specifications))
+                        {
+                            <hr>
+                            <div>
+                                <h6 class="fw-bold text-muted mb-2">Specifications:</h6>
+                                <p class="mb-0">@asset.Specifications</p>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- Assignment History and Status -->
+            <div class="col-lg-4">
+                <div class="card mb-4">
+                    <div class="card-header">
+                        <h5 class="mb-0">
+                            <span class="oi oi-clock me-2"></span>Assignment History
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        @if (asset.AssetAssignments != null && asset.AssetAssignments.Any())
+                        {
+                            <div class="timeline">
+                                @foreach (var assignment in asset.AssetAssignments.OrderByDescending(a => a.AssignedDate))
+                                {
+                                    <div class="timeline-item mb-3">
+                                        <div class="d-flex align-items-start">
+                                            <div class="timeline-marker">
+                                                <span class="badge @(assignment.IsActive ? "bg-success" : "bg-secondary") rounded-pill">
+                                                    @(assignment.IsActive ? "Active" : "Complete")
+                                                </span>
+                                            </div>
+                                            <div class="timeline-content ms-3">
+                                                <h6 class="mb-1">@assignment.Employee.FullName</h6>
+                                                <p class="small text-muted mb-1">
+                                                    <strong>Assigned:</strong> @assignment.AssignedDate.ToString("MMM dd, yyyy")
+                                                </p>
+                                                @if (assignment.ReturnedDate.HasValue)
+                                                {
+                                                    <p class="small text-muted mb-1">
+                                                        <strong>Returned:</strong> @assignment.ReturnedDate.Value.ToString("MMM dd, yyyy")
+                                                    </p>
+                                                }
+                                                @if (!string.IsNullOrWhiteSpace(assignment.Notes))
+                                                {
+                                                    <p class="small mb-0">
+                                                        <em>@assignment.Notes</em>
+                                                    </p>
+                                                }
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="text-center py-3">
+                                <span class="oi oi-info text-muted" style="font-size: 2rem;"></span>
+                                <p class="text-muted mt-2 mb-0">No assignment history</p>
+                                <small class="text-muted">This asset has never been assigned.</small>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <!-- Quick Actions Card -->
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0">
+                            <span class="oi oi-wrench me-2"></span>Quick Actions
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="d-grid gap-2">
+                            <button class="btn btn-outline-primary" @onclick="@(() => Navigation.NavigateTo($"/assets/edit/{asset.Id}"))">
+                                <span class="oi oi-pencil me-2"></span>Edit Asset Details
+                            </button>
+                            
+                            @if (asset.Status == AssetStatus.Available)
+                            {
+                                <button class="btn btn-outline-success" @onclick="@(() => Navigation.NavigateTo($"/assets/assign/{asset.Id}"))">
+                                    <span class="oi oi-person me-2"></span>Assign to Employee
+                                </button>
+                            }
+                            else if (asset.Status == AssetStatus.Assigned)
+                            {
+                                <button class="btn btn-outline-warning" @onclick="@(() => Navigation.NavigateTo($"/assets/return/{asset.Id}"))">
+                                    <span class="oi oi-action-undo me-2"></span>Return Asset
+                                </button>
+                            }
+                            
+                            <hr>
+                            
+                            <button class="btn btn-outline-secondary" @onclick="@(() => Navigation.NavigateTo("/assets"))">
+                                <span class="oi oi-arrow-left me-2"></span>Back to Assets List
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<style>
+    .timeline-marker {
+        min-width: fit-content;
+    }
+    
+    .timeline-content {
+        flex: 1;
+    }
+    
+    .timeline-item:not(:last-child) {
+        border-left: 2px solid #e9ecef;
+        padding-left: 1rem;
+        margin-left: 1rem;
+    }
+</style>
+
+@code {
+    [Parameter] public int Id { get; set; }
+    
+    private Asset? asset;
+    private bool loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsset();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsset();
+    }
+
+    private async Task LoadAsset()
+    {
+        loading = true;
+        
+        try
+        {
+            asset = await AssetService.GetAssetByIdAsync(Id);
+        }
+        catch (Exception ex)
+        {
+            // Handle error - could log or show error message
+            asset = null;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private string GetStatusBadgeClass(AssetStatus status)
+    {
+        return status switch
+        {
+            AssetStatus.Available => "bg-success text-white",
+            AssetStatus.Assigned => "bg-warning text-dark",
+            AssetStatus.UnderRepair => "bg-danger text-white",
+            AssetStatus.Retired => "bg-secondary text-white",
+            _ => "bg-primary text-white"
+        };
+    }
+
+    private string GetConditionBadgeClass(AssetCondition condition)
+    {
+        return condition switch
+        {
+            AssetCondition.New => "bg-success text-white",
+            AssetCondition.Good => "bg-primary text-white",
+            AssetCondition.NeedsRepair => "bg-warning text-dark",
+            AssetCondition.Damaged => "bg-danger text-white",
+            _ => "bg-secondary text-white"
+        };
+    }
+}

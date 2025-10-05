@@ -1,0 +1,417 @@
+@page "/assignments"
+@inject IAssetService AssetService
+@inject IEmployeeService EmployeeService
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Asset Assignments - Asset Management</PageTitle>
+
+<div class="container-fluid">
+    <div class="row mb-4">
+        <div class="col">
+            <h1>Asset Assignments</h1>
+            <p class="text-muted">Manage asset assignments and returns</p>
+        </div>
+        <div class="col-auto">
+            <button class="btn btn-primary" @onclick="ShowAssignModal">
+                <span class="oi oi-plus me-2"></span>New Assignment
+            </button>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center">
+            <div class="spinner-border" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+    }
+    else
+    {
+        <!-- Assignment Form Modal -->
+        @if (showAssignModal)
+        {
+            <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+                <div class="modal-dialog">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h5 class="modal-title">Assign Asset</h5>
+                            <button type="button" class="btn-close" @onclick="HideAssignModal"></button>
+                        </div>
+                        <div class="modal-body">
+                            <EditForm Model="@assignmentModel" OnValidSubmit="@AssignAsset">
+                                <DataAnnotationsValidator />
+                                <ValidationSummary class="text-danger" />
+
+                                <div class="mb-3">
+                                    <label for="assetSelect" class="form-label">Asset</label>
+                                    <select class="form-select" id="assetSelect" @bind="assignmentModel.AssetId">
+                                        <option value="0">Select an asset...</option>
+                                        @foreach (var asset in availableAssets)
+                                        {
+                                            <option value="@asset.Id">@asset.AssetName (@asset.AssetType - @asset.SerialNumber)</option>
+                                        }
+                                    </select>
+                                </div>
+
+                                <div class="mb-3">
+                                    <label for="employeeSelect" class="form-label">Employee</label>
+                                    <select class="form-select" id="employeeSelect" @bind="assignmentModel.EmployeeId">
+                                        <option value="0">Select an employee...</option>
+                                        @foreach (var employee in activeEmployees)
+                                        {
+                                            <option value="@employee.Id">@employee.FullName (@employee.Department)</option>
+                                        }
+                                    </select>
+                                </div>
+
+                                <div class="mb-3">
+                                    <label for="assignmentNotes" class="form-label">Notes</label>
+                                    <textarea class="form-control" id="assignmentNotes" rows="3" 
+                                              @bind="assignmentModel.Notes" placeholder="Assignment notes..."></textarea>
+                                </div>
+
+                                <div class="d-flex justify-content-end gap-2">
+                                    <button type="button" class="btn btn-secondary" @onclick="HideAssignModal">Cancel</button>
+                                    <button type="submit" class="btn btn-primary" disabled="@isAssigning">
+                                        @if (isAssigning)
+                                        {
+                                            <span class="spinner-border spinner-border-sm me-2"></span>
+                                        }
+                                        Assign Asset
+                                    </button>
+                                </div>
+                            </EditForm>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+
+        <!-- Return Form Modal -->
+        @if (showReturnModal && selectedAsset != null)
+        {
+            <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+                <div class="modal-dialog">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h5 class="modal-title">Return Asset</h5>
+                            <button type="button" class="btn-close" @onclick="HideReturnModal"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="alert alert-info">
+                                <strong>Asset:</strong> @selectedAsset.AssetName<br>
+                                <strong>Currently assigned to:</strong> @GetCurrentAssignee(selectedAsset.Id)
+                            </div>
+
+                            <EditForm Model="@returnModel" OnValidSubmit="@ReturnAsset">
+                                <div class="mb-3">
+                                    <label for="returnNotes" class="form-label">Return Notes</label>
+                                    <textarea class="form-control" id="returnNotes" rows="3" 
+                                              @bind="returnModel.Notes" placeholder="Reason for return, condition notes..."></textarea>
+                                </div>
+
+                                <div class="d-flex justify-content-end gap-2">
+                                    <button type="button" class="btn btn-secondary" @onclick="HideReturnModal">Cancel</button>
+                                    <button type="submit" class="btn btn-warning" disabled="@isReturning">
+                                        @if (isReturning)
+                                        {
+                                            <span class="spinner-border spinner-border-sm me-2"></span>
+                                        }
+                                        Return Asset
+                                    </button>
+                                </div>
+                            </EditForm>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+
+        <!-- Current Assignments -->
+        <div class="row mb-4">
+            <div class="col">
+                <h3>Current Assignments</h3>
+                @if (assignedAssets.Any())
+                {
+                    <div class="row g-3">
+                        @foreach (var asset in assignedAssets)
+                        {
+                            <div class="col-lg-6 col-xl-4">
+                                <div class="card">
+                                    <div class="card-body">
+                                        <div class="d-flex justify-content-between align-items-start mb-3">
+                                            <div>
+                                                <h6 class="card-title mb-1">@asset.AssetName</h6>
+                                                <span class="badge bg-warning">Assigned</span>
+                                            </div>
+                                            <button class="btn btn-sm btn-outline-warning" @onclick="@(() => ShowReturnModal(asset))">
+                                                <span class="oi oi-action-undo"></span>
+                                            </button>
+                                        </div>
+
+                                        <div class="mb-2">
+                                            <small class="text-muted">Type:</small> @asset.AssetType<br>
+                                            <small class="text-muted">Serial:</small> <code>@asset.SerialNumber</code>
+                                        </div>
+
+                                        <div class="mb-2">
+                                            <small class="text-muted">Assigned to:</small><br>
+                                            <strong>@GetCurrentAssignee(asset.Id)</strong>
+                                        </div>
+
+                                        <div>
+                                            <small class="text-muted">Assigned:</small><br>
+                                            <small>@GetAssignmentDate(asset.Id)</small>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="alert alert-info">
+                        <span class="oi oi-info me-2"></span>
+                        No assets are currently assigned.
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- Available Assets -->
+        <div class="row">
+            <div class="col">
+                <h3>Available Assets</h3>
+                @if (availableAssets.Any())
+                {
+                    <div class="row g-3">
+                        @foreach (var asset in availableAssets)
+                        {
+                            <div class="col-lg-6 col-xl-4">
+                                <div class="card">
+                                    <div class="card-body">
+                                        <div class="d-flex justify-content-between align-items-start mb-3">
+                                            <div>
+                                                <h6 class="card-title mb-1">@asset.AssetName</h6>
+                                                <span class="badge bg-success">Available</span>
+                                                @if (asset.IsSpare)
+                                                {
+                                                    <span class="badge bg-info ms-1">Spare</span>
+                                                }
+                                            </div>
+                                            <button class="btn btn-sm btn-outline-success" @onclick="@(() => QuickAssign(asset))">
+                                                <span class="oi oi-person"></span>
+                                            </button>
+                                        </div>
+
+                                        <div class="mb-2">
+                                            <small class="text-muted">Type:</small> @asset.AssetType<br>
+                                            <small class="text-muted">Serial:</small> <code>@asset.SerialNumber</code>
+                                        </div>
+
+                                        <div class="mb-2">
+                                            <small class="text-muted">Condition:</small>
+                                            <span class="badge @GetConditionBadgeClass(asset.Condition)">
+                                                @asset.Condition
+                                            </span>
+                                        </div>
+
+                                        @if (asset.PurchaseDate.HasValue)
+                                        {
+                                            <div>
+                                                <small class="text-muted">Purchased:</small><br>
+                                                <small>@asset.PurchaseDate.Value.ToString("MMM dd, yyyy")</small>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="alert alert-warning">
+                        <span class="oi oi-warning me-2"></span>
+                        No assets are currently available for assignment.
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Asset> assignedAssets = new();
+    private List<Asset> availableAssets = new();
+    private List<Employee> activeEmployees = new();
+    private List<AssetAssignment> allAssignments = new();
+    
+    private bool isLoading = true;
+    private bool showAssignModal = false;
+    private bool showReturnModal = false;
+    private bool isAssigning = false;
+    private bool isReturning = false;
+    
+    private Asset? selectedAsset;
+    private AssignmentModel assignmentModel = new();
+    private ReturnModel returnModel = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        try
+        {
+            var allAssets = await AssetService.GetAllAssetsAsync();
+            assignedAssets = allAssets.Where(a => a.Status == AssetStatus.Assigned).ToList();
+            availableAssets = allAssets.Where(a => a.Status == AssetStatus.Available).ToList();
+            activeEmployees = await EmployeeService.GetActiveEmployeesAsync();
+            
+            // For simplicity, we'll use a mock method to get assignments
+            // In a real implementation, you'd have an assignment service
+            // allAssignments = await AssignmentService.GetActiveAssignmentsAsync();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading data: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ShowAssignModal()
+    {
+        assignmentModel = new();
+        showAssignModal = true;
+    }
+
+    private void HideAssignModal()
+    {
+        showAssignModal = false;
+    }
+
+    private void ShowReturnModal(Asset asset)
+    {
+        selectedAsset = asset;
+        returnModel = new();
+        showReturnModal = true;
+    }
+
+    private void HideReturnModal()
+    {
+        showReturnModal = false;
+        selectedAsset = null;
+    }
+
+    private void QuickAssign(Asset asset)
+    {
+        assignmentModel = new() { AssetId = asset.Id };
+        showAssignModal = true;
+    }
+
+    private async Task AssignAsset()
+    {
+        isAssigning = true;
+        try
+        {
+            var success = await AssetService.AssignAssetAsync(
+                assignmentModel.AssetId, 
+                assignmentModel.EmployeeId, 
+                assignmentModel.Notes ?? string.Empty);
+                
+            if (success)
+            {
+                HideAssignModal();
+                await LoadData();
+                await JSRuntime.InvokeVoidAsync("alert", "Asset assigned successfully!");
+            }
+            else
+            {
+                await JSRuntime.InvokeVoidAsync("alert", "Failed to assign asset. Please try again.");
+            }
+        }
+        catch (Exception ex)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", $"Error assigning asset: {ex.Message}");
+        }
+        finally
+        {
+            isAssigning = false;
+        }
+    }
+
+    private async Task ReturnAsset()
+    {
+        if (selectedAsset == null) return;
+        
+        isReturning = true;
+        try
+        {
+            var success = await AssetService.ReturnAssetAsync(selectedAsset.Id, returnModel.Notes ?? string.Empty);
+            
+            if (success)
+            {
+                HideReturnModal();
+                await LoadData();
+                await JSRuntime.InvokeVoidAsync("alert", "Asset returned successfully!");
+            }
+            else
+            {
+                await JSRuntime.InvokeVoidAsync("alert", "Failed to return asset. Please try again.");
+            }
+        }
+        catch (Exception ex)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", $"Error returning asset: {ex.Message}");
+        }
+        finally
+        {
+            isReturning = false;
+        }
+    }
+
+    private string GetCurrentAssignee(int assetId)
+    {
+        // This would typically come from the assignment service
+        return "John Doe"; // Mock data
+    }
+
+    private string GetAssignmentDate(int assetId)
+    {
+        // This would typically come from the assignment service
+        return DateTime.Now.AddDays(-10).ToString("MMM dd, yyyy"); // Mock data
+    }
+
+    private string GetConditionBadgeClass(AssetCondition condition)
+    {
+        return condition switch
+        {
+            AssetCondition.New => "bg-success",
+            AssetCondition.Good => "bg-primary",
+            AssetCondition.NeedsRepair => "bg-warning",
+            AssetCondition.Damaged => "bg-danger",
+            _ => "bg-secondary"
+        };
+    }
+
+    public class AssignmentModel
+    {
+        public int AssetId { get; set; }
+        public int EmployeeId { get; set; }
+        public string? Notes { get; set; }
+    }
+
+    public class ReturnModel
+    {
+        public string? Notes { get; set; }
+    }
+}

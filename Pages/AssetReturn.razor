@@ -1,0 +1,299 @@
+@page "/assets/return/{assetId:int}"
+@using AssetManagement.Services
+@using AssetManagement.Models
+@inject IAssetService AssetService
+@inject NavigationManager Navigation
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Return Asset - Asset Management</PageTitle>
+
+@if (loading)
+{
+    <div class="text-center py-5">
+        <div class="spinner-border" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+        <p class="mt-2">Loading asset details...</p>
+    </div>
+}
+else if (asset == null)
+{
+    <div class="alert alert-warning">
+        <h4>Asset Not Found</h4>
+        <p>The asset you're trying to return doesn't exist or may have been deleted.</p>
+        <button class="btn btn-primary" @onclick="@(() => Navigation.NavigateTo("/assets"))">
+            Back to Assets
+        </button>
+    </div>
+}
+else if (currentAssignment == null)
+{
+    <div class="alert alert-warning">
+        <h4>No Active Assignment</h4>
+        <p>This asset is not currently assigned to anyone.</p>
+        <button class="btn btn-primary" @onclick="@(() => Navigation.NavigateTo($"/assets/{asset.Id}"))">
+            View Asset Details
+        </button>
+    </div>
+}
+else
+{
+    <div class="container-fluid">
+        <div class="row">
+            <div class="col-12">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <div>
+                        <h1 class="h3 mb-1">Return Asset</h1>
+                        <nav aria-label="breadcrumb">
+                            <ol class="breadcrumb">
+                                <li class="breadcrumb-item">
+                                    <a href="/assets" class="text-decoration-none">Assets</a>
+                                </li>
+                                <li class="breadcrumb-item">
+                                    <a href="/assets/@asset.Id" class="text-decoration-none">@asset.AssetName</a>
+                                </li>
+                                <li class="breadcrumb-item active">Return</li>
+                            </ol>
+                        </nav>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-lg-8">
+                <EditForm Model="returnInfo" OnValidSubmit="HandleValidSubmit">
+                    <DataAnnotationsValidator />
+                    
+                    <div class="card">
+                        <div class="card-header">
+                            <h5 class="mb-0">
+                                <span class="oi oi-action-undo me-2"></span>Return Details
+                            </h5>
+                        </div>
+                        <div class="card-body">
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <div class="mb-3">
+                                        <label class="form-label fw-bold">Return Date *</label>
+                                        <InputDate @bind-Value="returnInfo.ReturnedDate" class="form-control" />
+                                        <ValidationMessage For="@(() => returnInfo.ReturnedDate)" class="text-danger" />
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="mb-3">
+                                        <label class="form-label fw-bold">Asset Condition *</label>
+                                        <InputSelect @bind-Value="returnInfo.Condition" class="form-select">
+                                            @foreach (AssetCondition condition in Enum.GetValues<AssetCondition>())
+                                            {
+                                                <option value="@condition">@condition</option>
+                                            }
+                                        </InputSelect>
+                                        <ValidationMessage For="@(() => returnInfo.Condition)" class="text-danger" />
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label class="form-label fw-bold">Return Notes</label>
+                                <InputTextArea @bind-Value="returnInfo.Notes" class="form-control" rows="4" 
+                                               placeholder="Enter any notes about the condition or issues with the returned asset..." />
+                                <ValidationMessage For="@(() => returnInfo.Notes)" class="text-danger" />
+                            </div>
+
+                            <div class="d-flex gap-2">
+                                <button type="submit" class="btn btn-warning" disabled="@saving">
+                                    @if (saving)
+                                    {
+                                        <span class="spinner-border spinner-border-sm me-2" role="status"></span>
+                                        <span>Processing Return...</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="oi oi-check me-2"></span>
+                                        <span>Complete Return</span>
+                                    }
+                                </button>
+                                <button type="button" class="btn btn-secondary" @onclick="Cancel">
+                                    <span class="oi oi-x me-2"></span>Cancel
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </EditForm>
+            </div>
+
+            <div class="col-lg-4">
+                <!-- Current Assignment Card -->
+                <div class="card mb-4">
+                    <div class="card-header">
+                        <h5 class="mb-0">
+                            <span class="oi oi-info me-2"></span>Current Assignment
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        <table class="table table-borderless table-sm">
+                            <tr>
+                                <td class="fw-bold text-muted">Asset:</td>
+                                <td>@asset.AssetName</td>
+                            </tr>
+                            <tr>
+                                <td class="fw-bold text-muted">Serial Number:</td>
+                                <td><code>@asset.SerialNumber</code></td>
+                            </tr>
+                            <tr>
+                                <td class="fw-bold text-muted">Assigned To:</td>
+                                <td>@currentAssignment.Employee.FullName</td>
+                            </tr>
+                            <tr>
+                                <td class="fw-bold text-muted">Department:</td>
+                                <td>@currentAssignment.Employee.Department</td>
+                            </tr>
+                            <tr>
+                                <td class="fw-bold text-muted">Assigned Date:</td>
+                                <td>@currentAssignment.AssignedDate.ToString("MMM dd, yyyy")</td>
+                            </tr>
+                            <tr>
+                                <td class="fw-bold text-muted">Duration:</td>
+                                <td>@((DateTime.Today - currentAssignment.AssignedDate).Days) days</td>
+                            </tr>
+                        </table>
+                        
+                        @if (!string.IsNullOrWhiteSpace(currentAssignment.Notes))
+                        {
+                            <hr>
+                            <div>
+                                <h6 class="fw-bold text-muted mb-2">Assignment Notes:</h6>
+                                <p class="small mb-0">@currentAssignment.Notes</p>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <!-- Tips Card -->
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0">
+                            <span class="oi oi-lightbulb me-2"></span>Return Process
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        <ul class="list-unstyled mb-0">
+                            <li class="mb-2">
+                                <span class="oi oi-circle-check text-success me-2"></span>
+                                Inspect asset condition carefully
+                            </li>
+                            <li class="mb-2">
+                                <span class="oi oi-circle-check text-success me-2"></span>
+                                Note any damage or issues
+                            </li>
+                            <li class="mb-2">
+                                <span class="oi oi-circle-check text-success me-2"></span>
+                                Asset status will change to "Available"
+                            </li>
+                            <li class="mb-0">
+                                <span class="oi oi-circle-check text-success me-2"></span>
+                                Assignment will be marked complete
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int AssetId { get; set; }
+    
+    private Asset? asset;
+    private AssetAssignment? currentAssignment;
+    private ReturnInfo returnInfo = new();
+    private bool loading = true;
+    private bool saving = false;
+
+    public class ReturnInfo
+    {
+        [Required(ErrorMessage = "Return date is required")]
+        public DateTime ReturnedDate { get; set; } = DateTime.Today;
+        
+        [Required(ErrorMessage = "Asset condition is required")]
+        public AssetCondition Condition { get; set; }
+        
+        public string Notes { get; set; } = "";
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        loading = true;
+        
+        try
+        {
+            asset = await AssetService.GetAssetByIdAsync(AssetId);
+            
+            if (asset != null)
+            {
+                currentAssignment = asset.AssetAssignments?
+                    .FirstOrDefault(a => a.IsActive);
+                    
+                if (currentAssignment != null)
+                {
+                    returnInfo.Condition = asset.Condition;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", $"Error loading data: {ex.Message}");
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task HandleValidSubmit()
+    {
+        if (currentAssignment == null)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", "No active assignment found for this asset.");
+            return;
+        }
+
+        saving = true;
+        
+        try
+        {
+            // Return the asset
+            var success = await AssetService.ReturnAssetAsync(currentAssignment.Id, returnInfo.ReturnedDate, returnInfo.Condition, returnInfo.Notes);
+            
+            if (success)
+            {
+                await JSRuntime.InvokeVoidAsync("alert", "Asset returned successfully!");
+                Navigation.NavigateTo($"/assets/{AssetId}");
+            }
+            else
+            {
+                await JSRuntime.InvokeVoidAsync("alert", "Failed to return asset. Please try again.");
+            }
+        }
+        catch (Exception ex)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", $"Error returning asset: {ex.Message}");
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private void Cancel()
+    {
+        Navigation.NavigateTo($"/assets/{AssetId}");
+    }
+}
