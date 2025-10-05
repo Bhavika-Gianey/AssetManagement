@@ -157,7 +157,7 @@ The application uses Entity Framework Core with Code-First migrations. The datab
 - Advanced reporting with charts and graphs
 
 ## Support
-For technical support or questions about the application, please refer to the source code documentation or contact the development team.
+For technical support or questions about the application, please refer to the source code documentation or contact me at bhavikagianey@gmail.com .
 
 ---
 **Asset Management System v1.0**  
